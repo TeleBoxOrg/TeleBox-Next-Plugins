@@ -3,12 +3,13 @@ import { getGlobalClient } from "@utils/runtimeManager";
 import { getPrefixes } from "@utils/pluginManager";
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
-import { openStore, type Store } from "@utils/lowdbStore";
+import { openStore } from "@utils/lowdbStore";
 import type { TelegramClient } from "@mtcute/node";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import type { Chat, User } from "@mtcute/core";
 import * as path from "path";
+import * as fs from "fs";
 import { logger } from "@utils/logger";
 import { htmlEscape } from "@utils/htmlEscape";
 
@@ -101,11 +102,11 @@ class FbiPlugin extends Plugin {
   listenMessageHandler = (msg: MessageContext) => this.onMsg(msg);
 
   private configDb: Awaited<ReturnType<typeof openStore<FbiConfig>>> | null = null;
-  private cacheDb: Awaited<ReturnType<typeof openStore<FbiCache>>> | null = null;
   private sv = new Map<string, SvEntry>();
   private chatCache = new Map<string, CachedChat>();
   private cacheReady = false;
   private cacheDirty = false;
+  private cachePath = "";
   private cachePersistTimer: ReturnType<typeof setTimeout> | null = null;
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -133,18 +134,29 @@ class FbiPlugin extends Plugin {
     }
     for (const [k, v] of Object.entries(this.configDb.data.surveillance)) this.sv.set(k, v);
 
-    // load cache from separate file — tolerate corrupt/truncated JSON
+    // Load cache from a plain JSON file. The cache is a large blob (tens of MB)
+    // replaced wholesale, so it must NOT go through the lowdb patch-log store:
+    // whole-state patches pile up in the heap and OOM under live traffic, and
+    // store live views go stale after a root replace (msgs → undefined).
     const cp = path.join(createDirectoryInAssets("fbi"), "cache.json");
+    this.cachePath = cp;
     try {
-      this.cacheDb = await openStore<FbiCache>(cp, { cache: {} });
-      if (this.cacheDb.data.cache) {
-        for (const [k, v] of Object.entries(this.cacheDb.data.cache)) this.chatCache.set(k, v);
+      // Drop any legacy store artifact (cache.jsonl): superseded by the plain
+      // file and possibly structurally corrupted (double-nested).
+      const jsonl = cp + "l";
+      if (fs.existsSync(jsonl)) {
+        try { fs.unlinkSync(jsonl); } catch { /* ignore */ }
+      }
+      if (fs.existsSync(cp)) {
+        const parsed = JSON.parse(fs.readFileSync(cp, "utf8")) as FbiCache;
+        for (const [k, v] of Object.entries(parsed.cache ?? {})) {
+          if (v && Array.isArray((v as CachedChat).msgs)) this.chatCache.set(k, v as CachedChat);
+        }
         logger.info(`[fbi] cache loaded: ${this.chatCache.size} groups`);
       }
     } catch (e: unknown) {
       logger.error("[fbi] initDB cache load failed, resetting cache.json", e);
       try {
-        const fs = await import("fs");
         if (fs.existsSync(cp)) {
           fs.renameSync(cp, `${cp}.corrupt.${Date.now()}`);
         }
@@ -152,8 +164,6 @@ class FbiPlugin extends Plugin {
         /* ignore rename failure; overwrite below */
       }
       this.chatCache.clear();
-      this.cacheDb = await openStore<FbiCache>(cp, { cache: {} });
-      await this.cacheDb.write();
       logger.warn("[fbi] cache reset to empty after corruption recovery");
     }
 
@@ -175,6 +185,14 @@ class FbiPlugin extends Plugin {
   }
 
   /** debounced cache persist — at most once every 10s */
+  /** Write the whole cache to a plain JSON file (atomic tmp+rename). */
+  private persistCacheToDisk(): void {
+    if (!this.cachePath) return;
+    const tmp = this.cachePath + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify({ cache: Object.fromEntries(this.chatCache) }));
+    fs.renameSync(tmp, this.cachePath);
+  }
+
   private schedulePersistCache() {
     this.cacheDirty = true;
     if (this.cachePersistTimer) return; // already queued
@@ -182,9 +200,10 @@ class FbiPlugin extends Plugin {
       this.cachePersistTimer = null;
       if (!this.cacheDirty) return;
       this.cacheDirty = false;
-      if (this.cacheDb) {
-        this.cacheDb.data.cache = Object.fromEntries(this.chatCache);
-        this.cacheDb.write().catch((e) => logger.warn("[fbi] persist cache failed", e));
+      try {
+        this.persistCacheToDisk();
+      } catch (e) {
+        logger.warn("[fbi] persist cache failed", e);
       }
     }, 10_000);
   }
@@ -236,10 +255,7 @@ class FbiPlugin extends Plugin {
         await rndDelay(1000, 10000);
       }
 
-      if (this.cacheDb) {
-        this.cacheDb.data.cache = Object.fromEntries(this.chatCache);
-        await this.cacheDb.write();
-      }
+      this.persistCacheToDisk();
       logger.info(`[fbi] cache ready: ${count} groups (limit ${limit})`);
     } finally {
       this.cacheReady = true;
