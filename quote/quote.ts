@@ -49,7 +49,7 @@ const TG_STICKER_MAX_FRAMES = 100;
 const TG_STICKER_MAX_BYTES = 512 * 1024;
 const WEBM_CRF_STEPS = [38, 44, 50, 56];
 
-const QUOTE_PLUGIN_VERSION = "1.13";
+const QUOTE_PLUGIN_VERSION = "1.14";
 const QUOTE_BASE_URL = "https://raw.githubusercontent.com/TeleBoxOrg/TeleBox-Next-Plugins/main/quote";
 const QUOTE_ASSETS_BASE_URL = "https://raw.githubusercontent.com/LyoSU/quote-api/master/assets";
 const QUOTE_VENDOR_DIR = path.join(quotePluginDir(), "quote", "vendor");
@@ -1411,11 +1411,75 @@ function customEmojiThumbs(doc: any): any[] {
   ];
 }
 
+/**
+ * Pick the largest static raster thumbnail of a document (raw TL or mtcute).
+ * Skips vector path thumbs (photoPathSize) and video thumbs — only plain
+ * photoSize entries are raster images sharp can decode.
+ */
+function bestStaticThumb(doc: any): { type: string; size: number } | undefined {
+  const thumbs = Array.isArray(doc?.thumbs) ? doc.thumbs : Array.isArray(doc?.raw?.thumbs) ? doc.raw.thumbs : [];
+  const candidates: Array<{ type: string; size: number }> = [];
+  for (const t of thumbs) {
+    const cls = String(t?.className || t?._ || "");
+    if (!/photosize/i.test(cls) || /path/i.test(cls)) continue;
+    const type = String(t?.type || "");
+    if (!type) continue;
+    const size = Number(t?.size || (Array.isArray(t?.sizes) ? t.sizes[0]?.size : 0) || 0);
+    candidates.push({ type, size });
+  }
+  if (!candidates.length) return undefined;
+  candidates.sort((a, b) => b.size - a.size);
+  return candidates[0];
+}
+
+/**
+ * Download a document's static raster thumbnail. Lottie (.tgs) emoji
+ * originals cannot be rasterized by ffmpeg/sharp, so the thumbnail Telegram
+ * ships with the document is the only usable image.
+ */
+async function downloadCustomEmojiThumb(client: any, doc: any): Promise<Buffer | undefined> {
+  if (!client || !doc) return undefined;
+  const thumb = bestStaticThumb(doc);
+  if (!thumb) return undefined;
+  const raw = doc?._ === "document" ? doc : doc?.raw;
+  if (!raw || raw._ !== "document") return undefined;
+  const location: any = {
+    _: "inputDocumentFileLocation",
+    id: toTlLong(raw.id),
+    accessHash: toTlLong(raw.accessHash),
+    fileReference: raw.fileReference,
+    thumbSize: thumb.type,
+  };
+  try {
+    const { FileLocation } = await import("@mtcute/core");
+    const data = await client.downloadAsBuffer(new FileLocation(location, thumb.size || undefined, raw.dcId));
+    return data && data.length > 0 ? Buffer.from(data) : undefined;
+  } catch {
+    try {
+      const data = await client.downloadAsBuffer(location, { dcId: raw.dcId, fileSize: thumb.size } as any);
+      return data && data.length > 0 ? Buffer.from(data) : undefined;
+    } catch (e: unknown) {
+      logger.warn("quote custom emoji thumb download failed", getErrorMessage(e));
+      return undefined;
+    }
+  }
+}
+
 async function downloadCustomEmojiAnimatedPreferred(client: any, doc: any): Promise<Buffer | undefined> {
   const t0 = Date.now();
   // Accept either mtcute Sticker/FileLocation OR raw TL document
   const id = String(doc?.raw?.id ?? doc?.id ?? doc?.documentId ?? doc?.document_id ?? "");
   const mime = doc?.mimeType || doc?.mime_type || doc?.raw?.mimeType || "";
+  // Lottie (.tgs) originals are gzip JSON — neither ffmpeg nor sharp can
+  // rasterize them. Use the static raster thumbnail instead of downloading
+  // an original that would only fail normalization downstream.
+  if (mime === "application/x-tgsticker") {
+    const thumb = await downloadCustomEmojiThumb(client, doc).catch(() => undefined);
+    if (thumb && thumb.length > 0) {
+      logger.warn("quote emoji source selected", id, "thumb", thumb.length, bufferKind(thumb), "mode", "tgs-static-thumb", "totalMs", quoteMs(t0));
+      return thumb;
+    }
+  }
   logger.warn("quote emoji source scan", id, "docMime", mime, "mode", "native-download");
   const td = Date.now();
   try {
@@ -1712,7 +1776,18 @@ async function hydrateCustomEmojiBuffers(client: any, messages: any[]): Promise<
       let rawBuffer = await downloadCustomEmojiAnimatedPreferred(client, entry.doc);
       const wasAnimated = looksLikeAnimatedEmoji(rawBuffer);
       if (isAnimatedRasterBuffer(rawBuffer)) animatedCustomEmojiCache.set(id, rawBuffer);
-      const buffer = await normalizeCustomEmojiBuffer(rawBuffer);
+      let buffer = await normalizeCustomEmojiBuffer(rawBuffer);
+      // Safety net: normalization failed (tgs original without a usable thumb,
+      // or ffmpeg missing for webm). Raw animated bytes would fail the vendor's
+      // sharp and drop the emoji to a text glyph — try the static thumb.
+      if (!buffer || looksLikeAnimatedEmoji(buffer)) {
+        const thumb = await downloadCustomEmojiThumb(client, entry.doc).catch(() => undefined);
+        const normalizedThumb = await normalizeCustomEmojiBuffer(thumb);
+        if (normalizedThumb && !looksLikeAnimatedEmoji(normalizedThumb)) {
+          buffer = normalizedThumb;
+          logger.warn("quote custom emoji thumb fallback", id, buffer.length);
+        }
+      }
       customEmojiCache.set(id, buffer);
       logger.warn(
         "quote custom emoji loaded",
