@@ -163,6 +163,10 @@
     "url": "https://github.com/TeleBoxOrg/TeleBox-Next-Plugins/blob/main/dme/dme.ts?raw=true",
     "desc": "删除指定数量的自己发送的消息"
   },
+  "domain": {
+    "url": "https://github.com/TeleBoxOrg/TeleBox-Next-Plugins/blob/main/domain/domain.ts?raw=true",
+    "desc": "域名到期提醒"
+  },
   "duckduckgo": {
     "url": "https://github.com/TeleBoxOrg/TeleBox-Next-Plugins/blob/main/duckduckgo/duckduckgo.ts?raw=true",
     "desc": "DuckDuckGo 搜索"
@@ -213,7 +217,7 @@
   },
   "gt": {
     "url": "https://github.com/TeleBoxOrg/TeleBox-Next-Plugins/blob/main/gt/gt.ts?raw=true",
-    "desc": "谷歌中英文互译"
+    "desc": "谷歌翻译（中英日韩泰）"
   },
   "his": {
     "url": "https://github.com/TeleBoxOrg/TeleBox-Next-Plugins/blob/main/his/his.ts?raw=true",
