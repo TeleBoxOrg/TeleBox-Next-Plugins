@@ -4,6 +4,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { cronManager } from "@utils/cronManager";
+import * as cron from "cron";
 import { openStore } from "@utils/lowdbStore";
 import * as path from "path";
 import { getGlobalClient } from "@utils/runtimeManager";
