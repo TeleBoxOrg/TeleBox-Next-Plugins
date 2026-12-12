@@ -173,7 +173,7 @@ async function getDB() {
   if (db.data.aiConfig.link_preview === undefined) {
     db.data.aiConfig.link_preview = false;
   }
-  for (const provider of Object.values(db.data.aiConfig.providers)) {
+  for (const provider of Object.values(db.data.aiConfig.providers || {})) {
     if (!provider.type || provider.type === "openai") provider.type = "auto";
   }
 
