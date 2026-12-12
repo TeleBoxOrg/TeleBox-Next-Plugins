@@ -5,7 +5,7 @@ import { thtml as html } from "@mtcute/html-parser";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { cronManager } from "@utils/cronManager";
 import * as cron from "cron";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import { getGlobalClient } from "@utils/runtimeManager";
 import axios from "axios";
@@ -129,7 +129,7 @@ type SummaryDB = {
 };
 
 async function getDB() {
-  const db = await JSONFilePreset<SummaryDB>(filePath, {
+  const db = await openStore<SummaryDB>(filePath, {
     seq: "0",
     tasks: [],
     aiConfig: {

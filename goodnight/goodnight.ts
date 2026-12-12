@@ -3,7 +3,7 @@ import { getPrefixes } from "@utils/pluginManager";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import type { Peer, User } from "@mtcute/core";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets, resolvePluginAssetFile } from "@utils/pathHelpers";
 import * as path from "path";
 import dayjs from "dayjs";
@@ -38,7 +38,7 @@ class GreetingPlugin extends Plugin {
     };
     
     // 数据库实例
-    private db!: Awaited<ReturnType<typeof JSONFilePreset<DBData>>>;
+    private db!: Awaited<ReturnType<typeof openStore<DBData>>>;
     
     // 关键词配置
     private readonly sleepKeywords = ["晚安", "晚", "睡觉", "睡了", "去睡了", "晚安喵"];
@@ -67,7 +67,7 @@ class GreetingPlugin extends Plugin {
         });
         
         // 设置默认值
-        this.db = await JSONFilePreset<DBData>(dbPath, { groups: {} });
+        this.db = await openStore<DBData>(dbPath, { groups: {} });
     }
 
     // 指令处理器
@@ -318,11 +318,11 @@ class GreetingPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<GroupData>(path.join(createDirectoryInAssets("goodnight"), "config.json"), {} as any);
+      const db = await openStore<GroupData>(path.join(createDirectoryInAssets("goodnight"), "config.json"), {} as any);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<GroupData>(path.join(createDirectoryInAssets("goodnight"), "config.json"), {} as any);
+      const db = await openStore<GroupData>(path.join(createDirectoryInAssets("goodnight"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

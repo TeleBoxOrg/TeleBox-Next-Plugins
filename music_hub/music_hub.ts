@@ -7,7 +7,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import type { MtcuteMessageContext } from "@utils/mtcuteTypes";
 import type { Message } from "@mtcute/core";
 import { thtml as html } from "@mtcute/html-parser";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as fs from "fs";
 import * as path from "path";
 import { logger } from "@utils/logger";
@@ -425,7 +425,7 @@ ${codeTag(`${commandName} check`)} - 一键测活所有音乐源`;
 
 class MusicHubPlugin extends Plugin {
   description: string = `Music Hub 多音源音乐搜索和下载\n\n${helpText}`;
-  private db?: Awaited<ReturnType<typeof JSONFilePreset<MusicHubConfig>>>;
+  private db?: Awaited<ReturnType<typeof openStore<MusicHubConfig>>>;
   private sessions = new Map<string, SearchSession>();
   // 活跃传输进度定时器，cleanup() 时统一清空，防止插件重载时泄漏 setInterval
   private activeTransferTimers = new Set<ReturnType<typeof setInterval>>();
@@ -446,7 +446,7 @@ class MusicHubPlugin extends Plugin {
 
   private async getConfig(): Promise<MusicHubConfig> {
     if (!this.db) {
-      this.db = await JSONFilePreset<MusicHubConfig>(CONFIG_PATH, {
+      this.db = await openStore<MusicHubConfig>(CONFIG_PATH, {
         ...DEFAULT_CONFIG,
       });
       await this.normalizeConfig();
@@ -1508,7 +1508,7 @@ class MusicHubPlugin extends Plugin {
       },
     ],
     getValues: async () => {
-      const db = await JSONFilePreset<MusicHubConfig>(CONFIG_PATH, DEFAULT_CONFIG);
+      const db = await openStore<MusicHubConfig>(CONFIG_PATH, DEFAULT_CONFIG);
       return {
         defaultSource: db.data.defaultSource || "auto",
         br: db.data.br || "999",
@@ -1517,7 +1517,7 @@ class MusicHubPlugin extends Plugin {
       };
     },
     setValues: async (patch: Record<string, unknown>) => {
-      const db = await JSONFilePreset<MusicHubConfig>(CONFIG_PATH, DEFAULT_CONFIG);
+      const db = await openStore<MusicHubConfig>(CONFIG_PATH, DEFAULT_CONFIG);
       const fields: (keyof MusicHubConfig)[] = ["defaultSource", "br", "maxResults", "maxUploadBytes"];
       for (const f of fields) {
         if (patch[f] !== undefined) (db.data as any)[f] = patch[f];

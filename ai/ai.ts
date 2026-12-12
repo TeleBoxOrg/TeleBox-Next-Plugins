@@ -2,8 +2,7 @@ import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFi
 import type { MessageContext } from "@mtcute/dispatcher";
 import type { ClientWithDownload, ClientWithGetMessages } from "@utils/clientInternals";
 import { getPrefixes } from "@utils/pluginManager";
-import type { Low } from "lowdb";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { TelegramFormatter } from "@utils/telegramFormatter";
 import { TelegraphFormatter } from "@utils/telegraphFormatter";
@@ -1548,7 +1547,7 @@ class ConfigManager {
   private static instancePromise: Promise<ConfigManager> | null = null;
   private listeners: ConfigChangeListener[] = [];
   private currentConfig: DB;
-  private db: Low<DB> | null = null;
+  private db: Store<DB> | null = null;
   private baseDir: string = "";
   private file: string = "";
 
@@ -1600,7 +1599,7 @@ class ConfigManager {
 
     this.baseDir = createDirectoryInAssets("ai");
     this.file = path.join(this.baseDir, "config.json");
-    this.db = await JSONFilePreset<DB>(this.file, this.getDefaultConfig());
+    this.db = await openStore<DB>(this.file, this.getDefaultConfig());
 
     await this.writeQueue;
     await this.db.read();
@@ -5301,11 +5300,11 @@ class AIPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<ProviderConfig>(path.join(createDirectoryInAssets("ai"), "config.json"), {} as any);
+      const db = await openStore<ProviderConfig>(path.join(createDirectoryInAssets("ai"), "config.json"), {} as any);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<ProviderConfig>(path.join(createDirectoryInAssets("ai"), "config.json"), {} as any);
+      const db = await openStore<ProviderConfig>(path.join(createDirectoryInAssets("ai"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

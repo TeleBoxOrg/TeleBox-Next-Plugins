@@ -4,8 +4,7 @@ import type { Message } from "@mtcute/core";
 import { getGlobalClient } from "@utils/runtimeManager";
 import { thtml as html } from "@mtcute/html-parser";
 import { getPrefixes } from "@utils/pluginManager";
-import { JSONFilePreset } from "lowdb/node";
-import { Low } from "lowdb";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { TelegramFormatter } from "@utils/telegramFormatter";
 import { TelegraphFormatter } from "@utils/telegraphFormatter";
@@ -138,8 +137,8 @@ const getTopicRootId = (msg: MessageContext): number | undefined => {
 };
 
 class DeepWikiStore {
-  private dbMain!: Low<MainDB>;
-  private dbCtx!: Low<CtxDB>;
+  private dbMain!: Store<MainDB>;
+  private dbCtx!: Store<CtxDB>;
 
   private gk(chatKey: string): string {
     return chatKey || "unknown";
@@ -150,14 +149,14 @@ class DeepWikiStore {
     const mainFile = path.join(baseDir, "config.json");
     const ctxFile = path.join(baseDir, "context.json");
 
-    this.dbMain = await JSONFilePreset<MainDB>(mainFile, { chats: {}, telegraphToken: "" });
+    this.dbMain = await openStore<MainDB>(mainFile, { chats: {}, telegraphToken: "" });
     await this.dbMain.read();
     this.dbMain.data ||= { chats: {}, telegraphToken: "" };
     this.dbMain.data.chats ||= {};
     this.dbMain.data.telegraphToken ||= "";
     await this.dbMain.write();
 
-    this.dbCtx = await JSONFilePreset<CtxDB>(ctxFile, { chats: {} });
+    this.dbCtx = await openStore<CtxDB>(ctxFile, { chats: {} });
     await this.dbCtx.read();
     this.dbCtx.data ||= { chats: {} };
     this.dbCtx.data.chats ||= {};
@@ -1003,11 +1002,11 @@ class DeepWikiPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("deepwiki"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("deepwiki"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("deepwiki"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("deepwiki"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

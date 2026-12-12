@@ -5,8 +5,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { getPrefixes } from "@utils/pluginManager";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
-import { JSONFilePreset } from "lowdb/node";
-import type { Low } from "lowdb";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import _ from "lodash";
 import { logger } from "@utils/logger";
@@ -210,7 +209,7 @@ class PanguPlugin extends Plugin {
 
   name = "pangu";
   description: string = `📝 Pangu 消息格式化插件\n\n${help_text}`;
-  private db!: Awaited<ReturnType<typeof JSONFilePreset<PanguConfig>>>;
+  private db!: Awaited<ReturnType<typeof openStore<PanguConfig>>>;
   private prefixes: string[];
 
   constructor() {
@@ -236,7 +235,7 @@ class PanguPlugin extends Plugin {
       }
     };
 
-    this.db = await JSONFilePreset<PanguConfig>(dbPath, defaultConfig);
+    this.db = await openStore<PanguConfig>(dbPath, defaultConfig);
     this.updateStats();
   }
 
@@ -652,11 +651,11 @@ class PanguPlugin extends Plugin {
       },
     ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<PanguConfig>(path.join(createDirectoryInAssets("pangu"), "config.json"), DEFAULT_PANGU_CONFIG);
+      const db = await openStore<PanguConfig>(path.join(createDirectoryInAssets("pangu"), "config.json"), DEFAULT_PANGU_CONFIG);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<PanguConfig>(path.join(createDirectoryInAssets("pangu"), "config.json"), DEFAULT_PANGU_CONFIG);
+      const db = await openStore<PanguConfig>(path.join(createDirectoryInAssets("pangu"), "config.json"), DEFAULT_PANGU_CONFIG);
       Object.assign(db.data, patch);
       await db.write();
     },

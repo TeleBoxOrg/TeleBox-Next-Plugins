@@ -12,7 +12,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { logger } from "@utils/logger";
 import { resolvePluginAssetFile } from "@utils/pathHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import { htmlEscape } from "@utils/htmlEscape";
 
@@ -106,7 +106,7 @@ const Renderers: Record<Mode, (t: string) => string> = {
 class MessageModePlugin extends Plugin {
   name = "mode";
   description: string = `📌 消息模式插件\n\n${help_text}`;
-  private db!: Awaited<ReturnType<typeof JSONFilePreset<{
+  private db!: Awaited<ReturnType<typeof openStore<{
     chats: Record<string, Mode>;
     whitelist: string[];
     blacklist: string[];
@@ -135,7 +135,7 @@ class MessageModePlugin extends Plugin {
       legacyFiles: [{ dir: "messageMode", fileName: "config.json" }],
     });
 
-    this.db = await JSONFilePreset(dbPath, {
+    this.db = await openStore(dbPath, {
       chats: {} as Record<string, Mode>,
       whitelist: [] as string[],
       blacklist: [] as string[],

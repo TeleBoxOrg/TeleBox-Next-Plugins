@@ -4,7 +4,7 @@ import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFi
 import type { MessageContext } from "@mtcute/dispatcher";
 import { getGlobalClient } from "@utils/runtimeManager";
 import { cronManager } from "@utils/cronManager";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import * as path from "path";
 import { logger } from "@utils/logger";
@@ -217,7 +217,7 @@ class SendTask {
 
 class SendTaskManager {
   private tasks: SendTask[] = [];
-  private db: Awaited<ReturnType<typeof JSONFilePreset<{ tasks: SendTaskData[] }>>> | null = null;
+  private db: Awaited<ReturnType<typeof openStore<{ tasks: SendTaskData[] }>>> | null = null;
   private dbPath: string;
 
   constructor() {
@@ -226,7 +226,7 @@ class SendTaskManager {
   }
 
   async initDB(): Promise<void> {
-    this.db = await JSONFilePreset<{ tasks: SendTaskData[] }>(this.dbPath, { tasks: [] });
+    this.db = await openStore<{ tasks: SendTaskData[] }>(this.dbPath, { tasks: [] });
     this.tasks = this.db.data.tasks.map((data: SendTaskData) => new SendTask(data));
   }
 
@@ -679,11 +679,11 @@ seconds, minutes, hours, date, times`;
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("sendat"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("sendat"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("sendat"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("sendat"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

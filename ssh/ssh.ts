@@ -4,7 +4,7 @@ import { getPrefixes } from "@utils/pluginManager";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { createDirectoryInTemp, resolvePluginAssetFile } from "@utils/pathHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
@@ -164,7 +164,7 @@ const DEFAULT_CONFIG: Record<string, string> = {
 
 // 配置管理器
 class ConfigManager {
-  private static db: Awaited<ReturnType<typeof JSONFilePreset<Record<string, string>>>> | null = null;
+  private static db: Awaited<ReturnType<typeof openStore<Record<string, string>>>> | null = null;
   private static initialized = false;
   private static initLock = false;  // 添加锁防止并发初始化
   private static configPath: string;
@@ -195,7 +195,7 @@ class ConfigManager {
         legacyDirs: ["sshkey"],
         legacyFiles: [{ dir: "sshkey", fileName: "sshkey_config.json" }],
       });
-      this.db = await JSONFilePreset<Record<string, string>>(
+      this.db = await openStore<Record<string, string>>(
         this.configPath,
         { ...DEFAULT_CONFIG }
       );
@@ -1570,11 +1570,11 @@ ${keysContent}`;
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(resolvePluginAssetFile({plugin:"ssh",fileName:"ssh_config.json",legacyDirs:["sshkey"],legacyFiles:[{dir:"sshkey",fileName:"sshkey_config.json"}]}), { ...DEFAULT_CONFIG });
+      const db = await openStore<any>(resolvePluginAssetFile({plugin:"ssh",fileName:"ssh_config.json",legacyDirs:["sshkey"],legacyFiles:[{dir:"sshkey",fileName:"sshkey_config.json"}]}), { ...DEFAULT_CONFIG });
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(resolvePluginAssetFile({plugin:"ssh",fileName:"ssh_config.json",legacyDirs:["sshkey"],legacyFiles:[{dir:"sshkey",fileName:"sshkey_config.json"}]}), { ...DEFAULT_CONFIG });
+      const db = await openStore<any>(resolvePluginAssetFile({plugin:"ssh",fileName:"ssh_config.json",legacyDirs:["sshkey"],legacyFiles:[{dir:"sshkey",fileName:"sshkey_config.json"}]}), { ...DEFAULT_CONFIG });
       Object.assign(db.data, patch);
       await db.write();
     },

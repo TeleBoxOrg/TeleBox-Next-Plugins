@@ -6,7 +6,7 @@ import axios, { type AxiosError } from 'axios';
 import { createDirectoryInAssets, createDirectoryInTemp } from '@utils/pathHelpers';
 import * as path from 'path';
 import * as fs from 'fs';
-import { JSONFilePreset } from 'lowdb/node';
+import { openStore, type Store } from "@utils/lowdbStore";
 import { getGlobalClient } from '@utils/runtimeManager';
 import { execFile } from 'child_process';
 import { safeGetReplyMessage } from '@utils/safeGetMessages';
@@ -200,7 +200,7 @@ class XMSLPlugin extends Plugin {
 		apiKey: '',
 		model: 'gpt-4',
 	};
-	private db: Awaited<ReturnType<typeof JSONFilePreset<XMSLConfig>>> | null = null;
+	private db: Awaited<ReturnType<typeof openStore<XMSLConfig>>> | null = null;
 	private baseDir: string = '';
 
 	// 更新帮助文档，加入 .xm 别名说明
@@ -240,7 +240,7 @@ class XMSLPlugin extends Plugin {
 	private async init() {
 		this.baseDir = createDirectoryInAssets('xmsl');
 		const configPath = path.join(this.baseDir, 'config.json');
-		this.db = await JSONFilePreset<XMSLConfig>(configPath, this.config);
+		this.db = await openStore<XMSLConfig>(configPath, this.config);
 		this.config = this.db.data;
 
 		// 从环境变量加载配置

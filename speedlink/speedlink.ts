@@ -16,7 +16,7 @@ let _sharp: any;
 const sharp = (...args: any[]) => { if (!_sharp) _sharp = require("sharp"); return _sharp(...args); };
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { getErrorMessage } from "@utils/errorHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import {
   createDirectoryInAssets,
   createDirectoryInTemp,
@@ -1055,11 +1055,11 @@ class SpeedlinkPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<ServerConfig>(path.join(ASSETS_DIR, "secret.key"), {} as any);
+      const db = await openStore<ServerConfig>(path.join(ASSETS_DIR, "secret.key"), {} as any);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<ServerConfig>(path.join(ASSETS_DIR, "secret.key"), {} as any);
+      const db = await openStore<ServerConfig>(path.join(ASSETS_DIR, "secret.key"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

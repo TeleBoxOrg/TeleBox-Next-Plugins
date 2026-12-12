@@ -7,7 +7,7 @@ import { getPrefixes } from "@utils/pluginManager";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import path from "path";
 import { promises as fs } from "fs";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import axios from "axios";
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/errorHelpers";
@@ -78,7 +78,7 @@ function scheduleAbort(controller: AbortController, ms: number, label: string): 
 
 // 配置管理器
 class ZprConfigManager {
-    private static db: Awaited<ReturnType<typeof JSONFilePreset<ZprConfig>>> | null = null;
+    private static db: Awaited<ReturnType<typeof openStore<ZprConfig>>> | null = null;
     private static initialized = false;
     private static configPath: string;
     private static backupPath: string;
@@ -94,7 +94,7 @@ class ZprConfigManager {
             // 尝试从备份恢复损坏的配置
             await this.validateAndRestore();
             
-            this.db = await JSONFilePreset<ZprConfig>(
+            this.db = await openStore<ZprConfig>(
                 this.configPath,
                 { ...DEFAULT_CONFIG }
             );

@@ -6,7 +6,7 @@ import type { Sticker, StickerSet } from "@mtcute/core";
 import { thtml as html } from "@mtcute/html-parser";
 import { getGlobalClient } from "@utils/runtimeManager";
 import { getPrefixes } from "@utils/pluginManager";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import * as path from "path";
 import { logger } from "@utils/logger";
@@ -45,7 +45,7 @@ class LuBsPlugin extends Plugin {
     await this.loadStickerSet();
   }
 
-  private db: Awaited<ReturnType<typeof JSONFilePreset<{ subscriptions: string[]; lastMessages: Record<string, number> }>>> | null = null;
+  private db: Awaited<ReturnType<typeof openStore<{ subscriptions: string[]; lastMessages: Record<string, number> }>>> | null = null;
   private stickerSet: StickerSet | null = null;
   private readonly PLUGIN_NAME = "lu_bs";
   
@@ -69,7 +69,7 @@ class LuBsPlugin extends Plugin {
   // 初始化数据库
   private async initDB() {
     const dbPath = path.join(createDirectoryInAssets(this.PLUGIN_NAME), "subscriptions.json");
-    this.db = await JSONFilePreset(dbPath, {
+    this.db = await openStore(dbPath, {
       subscriptions: [] as string[],
       lastMessages: {} as Record<string, number>
     });

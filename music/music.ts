@@ -7,7 +7,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import type { MtcuteMessageContext } from "@utils/mtcuteTypes";
 import type { Message } from "@mtcute/core";
 import { thtml as html } from "@mtcute/html-parser";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as fs from "fs";
 import * as path from "path";
 import { logger } from "@utils/logger";
@@ -425,7 +425,7 @@ ${codeTag(`${commandName} check`)} - 一键测活所有音乐源`;
 
 class MusicHubPlugin extends Plugin {
   description: string = `Music Hub 多音源音乐搜索和下载\n\n${helpText}`;
-  private db?: Awaited<ReturnType<typeof JSONFilePreset<MusicHubConfig>>>;
+  private db?: Awaited<ReturnType<typeof openStore<MusicHubConfig>>>;
   private sessions = new Map<string, SearchSession>();
   // 活跃传输进度定时器，cleanup() 时统一清空，防止插件重载时泄漏 setInterval
   private activeTransferTimers = new Set<ReturnType<typeof setInterval>>();
@@ -446,7 +446,7 @@ class MusicHubPlugin extends Plugin {
 
   private async getConfig(): Promise<MusicHubConfig> {
     if (!this.db) {
-      this.db = await JSONFilePreset<MusicHubConfig>(CONFIG_PATH, {
+      this.db = await openStore<MusicHubConfig>(CONFIG_PATH, {
         ...DEFAULT_CONFIG,
       });
       await this.normalizeConfig();
@@ -1445,11 +1445,11 @@ class MusicHubPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<MusicHubConfig>(path.join(createDirectoryInAssets("music"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<MusicHubConfig>(path.join(createDirectoryInAssets("music"), "config.json"), DEFAULT_CONFIG);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<MusicHubConfig>(path.join(createDirectoryInAssets("music"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<MusicHubConfig>(path.join(createDirectoryInAssets("music"), "config.json"), DEFAULT_CONFIG);
       Object.assign(db.data, patch);
       await db.write();
     },

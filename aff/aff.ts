@@ -2,7 +2,7 @@ import { Plugin } from "@utils/pluginBase";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { getPrefixes } from "@utils/pluginManager";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import * as path from "path";
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
@@ -32,7 +32,7 @@ class AffPlugin extends Plugin {
     await this.initDB();
   }
 
-  private db!: Awaited<ReturnType<typeof JSONFilePreset<DBData>>>;
+  private db!: Awaited<ReturnType<typeof openStore<DBData>>>;
   private readonly PLUGIN_NAME = "aff";
   
   // 插件描述
@@ -61,7 +61,7 @@ class AffPlugin extends Plugin {
       "data.json"
     );
     
-    this.db = await JSONFilePreset<DBData>(dbPath, { affs: [] });
+    this.db = await openStore<DBData>(dbPath, { affs: [] });
     
     // 迁移旧数据
     if (this.db.data.aff) {

@@ -10,7 +10,7 @@ import { thtml as html } from "@mtcute/html-parser";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { cronManager } from "@utils/cronManager";
 import * as cron from "cron";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import { getGlobalClient } from "@utils/runtimeManager";
 import { safeGetMessages, safeGetReplyMessage } from "@utils/safeGetMessages";
@@ -129,7 +129,7 @@ type AcronDB = {
 };
 
 async function getDB() {
-  const db = await JSONFilePreset<AcronDB>(filePath, { seq: "0", tasks: [] });
+  const db = await openStore<AcronDB>(filePath, { seq: "0", tasks: [] });
   return db;
 }
 
@@ -1348,11 +1348,11 @@ class AcronPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("acron"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("acron"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("acron"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("acron"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

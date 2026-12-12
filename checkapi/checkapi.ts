@@ -1,4 +1,4 @@
-import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFieldType } from "@utils/pluginBase"; import { getPrefixes } from "@utils/pluginManager"; import type { MessageContext } from "@mtcute/dispatcher"; import * as fs from "fs/promises"; import path from "path"; import axios from "axios"; import { createDirectoryInAssets } from "@utils/pathHelpers"; import { getErrorMessage } from "@utils/errorHelpers"; import { thtml as html } from "@mtcute/html-parser"; import { htmlEscape } from "@utils/htmlEscape"; import { JSONFilePreset } from "lowdb/node";
+import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFieldType } from "@utils/pluginBase"; import { getPrefixes } from "@utils/pluginManager"; import type { MessageContext } from "@mtcute/dispatcher"; import * as fs from "fs/promises"; import path from "path"; import axios from "axios"; import { createDirectoryInAssets } from "@utils/pathHelpers"; import { getErrorMessage } from "@utils/errorHelpers"; import { thtml as html } from "@mtcute/html-parser"; import { htmlEscape } from "@utils/htmlEscape"; import { openStore, type Store } from "@utils/lowdbStore";
 
 const pfx = getPrefixes(); const mp = pfx[0];
 const DD = createDirectoryInAssets("checkapi"); const KF = path.join(DD, "keys.json");
@@ -420,11 +420,11 @@ cmdHandlers:Record<string,(msg:MessageContext)=>Promise<void>>={checkapi:async(m
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("checkapi"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("checkapi"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("checkapi"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("checkapi"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

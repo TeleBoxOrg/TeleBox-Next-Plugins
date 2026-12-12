@@ -4,7 +4,7 @@ import type { MessageContext } from "@mtcute/dispatcher";
 import path from "path";
 import fs from "fs";
 import { npm_install } from "@utils/npm_install";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFieldType, type PluginRuntimeContext } from "@utils/pluginBase";
 import { getCurrentGeneration, tryGetCurrentGenerationContext } from "@utils/runtimeManager";
@@ -193,8 +193,8 @@ let dbReady = false;
 async function initDb() {
   try {
     [configDb, dataDb] = await Promise.all([
-      JSONFilePreset(path.join(pmcDir,  "pmcaptcha_config.json"), DEFAULT_CONFIG) as Promise<JsonDb>,
-      JSONFilePreset(path.join(dataDir, "pmcaptcha_data.json"),   DEFAULT_DATA)   as Promise<JsonDb>,
+      openStore(path.join(pmcDir,  "pmcaptcha_config.json"), DEFAULT_CONFIG) as Promise<JsonDb>,
+      openStore(path.join(dataDir, "pmcaptcha_data.json"),   DEFAULT_DATA)   as Promise<JsonDb>,
     ]);
     dbReady = true;
     log(LogLevel.INFO, `Config DB ready | Data DB: ${path.join(dataDir, "pmcaptcha_data.json")}`);
@@ -2109,11 +2109,11 @@ class PMCaptchaPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("pmcaptcha"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("pmcaptcha"), "config.json"), DEFAULT_CONFIG);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("pmcaptcha"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("pmcaptcha"), "config.json"), DEFAULT_CONFIG);
       Object.assign(db.data, patch);
       await db.write();
     },

@@ -3,7 +3,7 @@ import { Plugin, type PanelSettingsAdapter, type PanelSettingField, type PanelFi
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
 import { getPrefixes } from "@utils/pluginManager";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import { createDirectoryInAssets, resolvePluginAssetFile } from "@utils/pathHelpers";
 import axios from "axios";
@@ -118,7 +118,7 @@ const DEFAULT_CONFIG: Record<string, string> = {
 
 // 配置管理器
 class ConfigManager {
-  private static db: Awaited<ReturnType<typeof JSONFilePreset<Record<string, string>>>> | null = null;
+  private static db: Awaited<ReturnType<typeof openStore<Record<string, string>>>> | null = null;
   private static initialized = false;
 
   private static async init(): Promise<void> {
@@ -133,7 +133,7 @@ class ConfigManager {
           { dir: "git", fileName: "config.json" },
         ],
       });
-      this.db = await JSONFilePreset<Record<string, string>>(
+      this.db = await openStore<Record<string, string>>(
         configPath,
         { ...DEFAULT_CONFIG }
       );
@@ -455,11 +455,11 @@ class GitManagerPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("git_PR"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("git_PR"), "config.json"), DEFAULT_CONFIG);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("git_PR"), "config.json"), DEFAULT_CONFIG);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("git_PR"), "config.json"), DEFAULT_CONFIG);
       Object.assign(db.data, patch);
       await db.write();
     },

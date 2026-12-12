@@ -7,7 +7,7 @@ const registerFont = (...args: any[]) => { if (!_canvas) _canvas = require("canv
 import fs from "fs";
 import path from "path";
 import { logger } from "@utils/logger";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import type { MessageContext } from "@mtcute/dispatcher";
 import type { TelegramClient, InputPeerLike, Chat } from "@mtcute/node";
 import type { Message } from "@mtcute/core";
@@ -545,11 +545,11 @@ class CyPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<CyScheduleConfig>(path.join(__dirname, "cy_schedule.json"), DEFAULT_SCHEDULE);
+      const db = await openStore<CyScheduleConfig>(path.join(__dirname, "cy_schedule.json"), DEFAULT_SCHEDULE);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<CyScheduleConfig>(path.join(__dirname, "cy_schedule.json"), DEFAULT_SCHEDULE);
+      const db = await openStore<CyScheduleConfig>(path.join(__dirname, "cy_schedule.json"), DEFAULT_SCHEDULE);
       Object.assign(db.data, patch);
       await db.write();
     },

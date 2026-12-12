@@ -5,8 +5,7 @@ import { getGlobalClient } from "@utils/runtimeManager";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import type { TelegramClient } from "@mtcute/node";
 import type { ClientInternals } from "@utils/clientInternals";
-import { Low } from "lowdb";
-import { JSONFile } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import path from "path";
 import bigInt from "big-integer";
 import LongJs from "long";
@@ -191,7 +190,7 @@ type CacheData = {
 };
 
 class CacheManager {
-  private db: Low<CacheData> | null = null;
+  private db: Store<CacheData> | null = null;
   private static instance: CacheManager;
   private initPromise: Promise<void>;
 
@@ -211,8 +210,7 @@ class CacheManager {
       createDirectoryInAssets("aban"),
       CONFIG.CACHE_DB_NAME
     );
-    const adapter = new JSONFile<CacheData>(dbPath);
-    this.db = new Low(adapter, { cache: {} });
+    this.db = await openStore<CacheData>(dbPath, { cache: {} });
     await this.db.read();
     if (!this.db.data) {
       this.db.data = { cache: {} };

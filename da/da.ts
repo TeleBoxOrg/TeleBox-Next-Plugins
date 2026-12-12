@@ -6,8 +6,7 @@ import { thtml as html } from "@mtcute/html-parser";
 import { getGlobalClient } from "@utils/runtimeManager";
 import * as path from "path";
 import * as fs from "fs";
-import { Low } from "lowdb";
-import { JSONFile } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 
 import { safeGetMe } from "@utils/authGuards";
 import { logger } from "@utils/logger";
@@ -55,11 +54,10 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 
 // 初始化 lowdb
-let db: Low<DatabaseSchema>;
+let db: Store<DatabaseSchema>;
 
 const initDatabase = async () => {
-  const adapter = new JSONFile<DatabaseSchema>(DB_FILE);
-  db = new Low(adapter, { tasks: [] });
+  db = await openStore<DatabaseSchema>(DB_FILE, { tasks: [] });
   await db.read();
 };
 

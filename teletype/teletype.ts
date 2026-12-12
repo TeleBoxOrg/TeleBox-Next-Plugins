@@ -3,8 +3,7 @@ import { getGlobalClient } from "@utils/runtimeManager";
 import { getPrefixes } from "@utils/pluginManager";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
-import { JSONFilePreset } from "lowdb/node";
-import type { Low } from "lowdb";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import * as path from "path";
 
@@ -23,7 +22,7 @@ class TeletypePlugin extends Plugin {
 
   private readonly PLUGIN_NAME = "teletype";
   private readonly PLUGIN_VERSION = "1.1.0";
-  private db!: Awaited<ReturnType<typeof JSONFilePreset<{ autoMode: boolean; enabledUsers: string[] }>>>;
+  private db!: Awaited<ReturnType<typeof openStore<{ autoMode: boolean; enabledUsers: string[] }>>>;
   
   private readonly HELP_TEXT = `⌨️ <b>打字机效果插件</b>
 
@@ -53,7 +52,7 @@ class TeletypePlugin extends Plugin {
   private async initDatabase(): Promise<void> {
     try {
       const dbPath = path.join(createDirectoryInAssets(this.PLUGIN_NAME), "config.json");
-      this.db = await JSONFilePreset(dbPath, {
+      this.db = await openStore(dbPath, {
         autoMode: false as boolean,
         enabledUsers: [] as string[]
       });
@@ -62,7 +61,7 @@ class TeletypePlugin extends Plugin {
       this.db = {
         data: { autoMode: false, enabledUsers: [] },
         write: async () => {}
-      } as unknown as Awaited<ReturnType<typeof JSONFilePreset<TeletypeDbData>>>;
+      } as unknown as Awaited<ReturnType<typeof openStore<TeletypeDbData>>>;
     }
   }
   
@@ -300,11 +299,11 @@ class TeletypePlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("teletype"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("teletype"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("teletype"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("teletype"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

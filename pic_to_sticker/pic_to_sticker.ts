@@ -10,7 +10,7 @@ let _sharp: any;
 const sharp = (...args: any[]) => { if (!_sharp) _sharp = require("sharp"); return _sharp(...args); };
 import * as fs from "fs";
 import * as path from "path";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/errorHelpers";
 import { getMessageMedia, getMessageGroupedId } from "@utils/entityTypeGuards";
@@ -100,7 +100,7 @@ class PicToStickerPlugin extends Plugin {
 
   private async loadConfig() {
     try {
-      const db = await JSONFilePreset<PicToStickerConfig>(this.configPath, this.config);
+      const db = await openStore<PicToStickerConfig>(this.configPath, this.config);
       this.config = db.data;
     } catch (error: unknown) {
       logger.error("[pic_to_sticker] 加载配置失败:", error);
@@ -109,7 +109,7 @@ class PicToStickerPlugin extends Plugin {
 
   private async saveConfig() {
     try {
-      const db = await JSONFilePreset<PicToStickerConfig>(this.configPath, this.config);
+      const db = await openStore<PicToStickerConfig>(this.configPath, this.config);
       db.data = this.config;
       await db.write();
     } catch (error: unknown) {
@@ -644,11 +644,11 @@ class PicToStickerPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<PicToStickerConfig>(path.join(createDirectoryInAssets("pic_to_sticker"), "config.json"), {} as any);
+      const db = await openStore<PicToStickerConfig>(path.join(createDirectoryInAssets("pic_to_sticker"), "config.json"), {} as any);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<PicToStickerConfig>(path.join(createDirectoryInAssets("pic_to_sticker"), "config.json"), {} as any);
+      const db = await openStore<PicToStickerConfig>(path.join(createDirectoryInAssets("pic_to_sticker"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

@@ -11,7 +11,7 @@ import { createDirectoryInAssets, resolvePluginAssetFile } from "@utils/pathHelp
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/errorHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 
 const prefixes = getPrefixes();
 const mainPrefix = prefixes[0];
@@ -455,11 +455,11 @@ class TTSPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<UserConfig>(path.join(createDirectoryInAssets("t"), "config.json"), {} as any);
+      const db = await openStore<UserConfig>(path.join(createDirectoryInAssets("t"), "config.json"), {} as any);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<UserConfig>(path.join(createDirectoryInAssets("t"), "config.json"), {} as any);
+      const db = await openStore<UserConfig>(path.join(createDirectoryInAssets("t"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

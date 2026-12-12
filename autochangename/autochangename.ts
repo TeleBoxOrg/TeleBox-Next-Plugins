@@ -6,7 +6,7 @@ import { getPrefixes } from "@utils/pluginManager";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import { cronManager } from "@utils/cronManager";
 import * as path from "path";
 import { logger } from "@utils/logger";
@@ -184,7 +184,7 @@ interface ConfigData {
 
 // === 数据管理层 ===
 class DataManager {
-  private static db: Awaited<ReturnType<typeof JSONFilePreset<ConfigData>>> | null = null;
+  private static db: Awaited<ReturnType<typeof openStore<ConfigData>>> | null = null;
   private static initPromise: Promise<void> | null = null;
 
   private static async init(): Promise<void> {
@@ -193,7 +193,7 @@ class DataManager {
 
     this.initPromise = (async () => {
       const dbPath = path.join(createDirectoryInAssets("autochangename"), "autochangename.json");
-      this.db = await JSONFilePreset<ConfigData>(dbPath, { users: {}, random_texts: [] });
+      this.db = await openStore<ConfigData>(dbPath, { users: {}, random_texts: [] });
       logger.info("[AutoChangeName] 数据库初始化成功");
     })();
     
@@ -1724,11 +1724,11 @@ America/New_York
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("autochangename"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("autochangename"), "config.json"), {} as any);
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<any>(path.join(createDirectoryInAssets("autochangename"), "config.json"), {} as any);
+      const db = await openStore<any>(path.join(createDirectoryInAssets("autochangename"), "config.json"), {} as any);
       Object.assign(db.data, patch);
       await db.write();
     },

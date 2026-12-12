@@ -3,7 +3,7 @@ import { getGlobalClient } from "@utils/runtimeManager";
 import { getPrefixes } from "@utils/pluginManager";
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { createDirectoryInAssets } from "@utils/pathHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import type { TelegramClient } from "@mtcute/node";
 import type { MessageContext } from "@mtcute/dispatcher";
 import { thtml as html } from "@mtcute/html-parser";
@@ -100,8 +100,8 @@ class FbiPlugin extends Plugin {
   };
   listenMessageHandler = (msg: MessageContext) => this.onMsg(msg);
 
-  private configDb: Awaited<ReturnType<typeof JSONFilePreset<FbiConfig>>> | null = null;
-  private cacheDb: Awaited<ReturnType<typeof JSONFilePreset<FbiCache>>> | null = null;
+  private configDb: Awaited<ReturnType<typeof openStore<FbiConfig>>> | null = null;
+  private cacheDb: Awaited<ReturnType<typeof openStore<FbiCache>>> | null = null;
   private sv = new Map<string, SvEntry>();
   private chatCache = new Map<string, CachedChat>();
   private cacheReady = false;
@@ -125,7 +125,7 @@ class FbiPlugin extends Plugin {
 
   private async initDB() {
     const p = path.join(createDirectoryInAssets("fbi"), "db.json");
-    this.configDb = await JSONFilePreset<FbiConfig>(p, CONFIG_DEF);
+    this.configDb = await openStore<FbiConfig>(p, CONFIG_DEF);
     // ensure cacheLimit has a default
     if (typeof this.configDb.data.cacheLimit !== "number") {
       this.configDb.data.cacheLimit = CACHE_LIMIT_DEF;
@@ -136,7 +136,7 @@ class FbiPlugin extends Plugin {
     // load cache from separate file — tolerate corrupt/truncated JSON
     const cp = path.join(createDirectoryInAssets("fbi"), "cache.json");
     try {
-      this.cacheDb = await JSONFilePreset<FbiCache>(cp, { cache: {} });
+      this.cacheDb = await openStore<FbiCache>(cp, { cache: {} });
       if (this.cacheDb.data.cache) {
         for (const [k, v] of Object.entries(this.cacheDb.data.cache)) this.chatCache.set(k, v);
         logger.info(`[fbi] cache loaded: ${this.chatCache.size} groups`);
@@ -152,7 +152,7 @@ class FbiPlugin extends Plugin {
         /* ignore rename failure; overwrite below */
       }
       this.chatCache.clear();
-      this.cacheDb = await JSONFilePreset<FbiCache>(cp, { cache: {} });
+      this.cacheDb = await openStore<FbiCache>(cp, { cache: {} });
       await this.cacheDb.write();
       logger.warn("[fbi] cache reset to empty after corruption recovery");
     }
@@ -625,11 +625,11 @@ class FbiPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<FbiConfig>(path.join(createDirectoryInAssets("fbi"), "config.json"), CONFIG_DEF);
+      const db = await openStore<FbiConfig>(path.join(createDirectoryInAssets("fbi"), "config.json"), CONFIG_DEF);
       return db.data as unknown as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<FbiConfig>(path.join(createDirectoryInAssets("fbi"), "config.json"), CONFIG_DEF);
+      const db = await openStore<FbiConfig>(path.join(createDirectoryInAssets("fbi"), "config.json"), CONFIG_DEF);
       Object.assign(db.data, patch);
       await db.write();
     },

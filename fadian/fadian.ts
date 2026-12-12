@@ -11,7 +11,7 @@ import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/errorHelpers";
 import { htmlEscape } from "@utils/htmlEscape";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 
 const prefixes = getPrefixes();
 const mainPrefix = prefixes[0];
@@ -375,11 +375,11 @@ class FadianPlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<Record<string, unknown>>(path.join(createDirectoryInAssets("fadian"), "config.json"), {});
+      const db = await openStore<Record<string, unknown>>(path.join(createDirectoryInAssets("fadian"), "config.json"), {});
       return db.data as Record<string, unknown>;
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<Record<string, unknown>>(path.join(createDirectoryInAssets("fadian"), "config.json"), {});
+      const db = await openStore<Record<string, unknown>>(path.join(createDirectoryInAssets("fadian"), "config.json"), {});
       Object.assign(db.data, patch);
       await db.write();
     },

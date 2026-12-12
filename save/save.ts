@@ -5,7 +5,7 @@ import type { MtcuteFileDownloadLocation, MtcuteMessageContext } from "@utils/mt
 import { thtml as html } from "@mtcute/html-parser";
 import { getGlobalClient } from "@utils/runtimeManager";
 import { createDirectoryInAssets, createDirectoryInTemp, resolvePluginAssetFile } from "@utils/pathHelpers";
-import { JSONFilePreset } from "lowdb/node";
+import { openStore, type Store } from "@utils/lowdbStore";
 import * as path from "path";
 import * as fs from "fs/promises";
 import { statSync, existsSync } from "fs";
@@ -88,7 +88,7 @@ class SavePlugin extends Plugin {
   description = help_text;
   
   private tempDir = createDirectoryInTemp("save", ["prometheus"]);
-  private db: Awaited<ReturnType<typeof JSONFilePreset<SaveDB>>> | null = null;
+  private db: Awaited<ReturnType<typeof openStore<SaveDB>>> | null = null;
   private lastEditText: Map<string, string> = new Map();
   private chatDisplayNameCache: Map<string, string> = new Map();
   private activeTempFiles: Set<string> = new Set();
@@ -377,7 +377,7 @@ class SavePlugin extends Plugin {
         legacyDirs: ["prometheus"],
         legacyFiles: [{ dir: "prometheus", fileName: "config.json" }],
       });
-      this.db = await JSONFilePreset<SaveDB>(dbPath, { users: {} });
+      this.db = await openStore<SaveDB>(dbPath, { users: {} });
     } catch (error: unknown) {
       logger.error(`初始化数据库失败:`, error);
     }
