@@ -56,6 +56,7 @@ TeleBox-Next-Plugins 是 [TeleBox-Next](https://github.com/TeleBoxOrg/TeleBox-Ne
 - `dig` - DNS 查询  
 - `diss` - 儒雅随和版祖安语录  
 - `dme` - 删除指定数量的自己发送的消息  
+- `domain` - 域名到期提醒  
 - `duckduckgo` - DuckDuckGo 搜索  
 - `eat` - 生成带头像表情包  
 - `eatgif` - 生成"吃掉"动图表情包  
@@ -68,7 +69,7 @@ TeleBox-Next-Plugins 是 [TeleBox-Next](https://github.com/TeleBoxOrg/TeleBox-Ne
 - `gif` - GIF与视频转贴纸  
 - `git_PR` - Git PR 管理  
 - `goodnight` - 自动统计晚安/早安  
-- `gt` - 谷歌中英文互译  
+- `gt` - 谷歌翻译（中英日韩泰）  
 - `his` - 查看被回复者最近消息  
 - `hitokoto` - 获取随机一言  
 - `httpcat` - 发送一张http状态码主题的猫猫图片  
