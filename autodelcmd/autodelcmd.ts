@@ -1168,13 +1168,31 @@ class AutoDeletePlugin extends Plugin {
       }
 ],
     getValues: async (): Promise<Record<string, unknown>> => {
-      const db = await JSONFilePreset<AutoDeleteConfig>(path.join(createDirectoryInAssets("autodelcmd"), "config.json"), {} as any);
-      return db.data as Record<string, unknown>;
+      if (serviceInstance) {
+        return { enabled: serviceInstance.isEnabled() };
+      }
+      try {
+        const data = await fs.readFile(CONFIG_FILE_PATH, "utf-8");
+        const config = JSON.parse(data) as AutoDeleteConfig;
+        return { enabled: config.enabled === true };
+      } catch {
+        return { enabled: false };
+      }
     },
     setValues: async (patch: Record<string, unknown>): Promise<void> => {
-      const db = await JSONFilePreset<AutoDeleteConfig>(path.join(createDirectoryInAssets("autodelcmd"), "config.json"), {} as any);
-      Object.assign(db.data, patch);
-      await db.write();
+      if (!Object.prototype.hasOwnProperty.call(patch, "enabled")) return;
+      const enabled = patch.enabled === true;
+      if (serviceInstance) {
+        await serviceInstance.setEnabled(enabled);
+        return;
+      }
+      let config: AutoDeleteConfig = {};
+      try {
+        config = JSON.parse(await fs.readFile(CONFIG_FILE_PATH, "utf-8")) as AutoDeleteConfig;
+      } catch { /* first run: start from empty config */ }
+      config.enabled = enabled;
+      await fs.mkdir(path.dirname(CONFIG_FILE_PATH), { recursive: true });
+      await fs.writeFile(CONFIG_FILE_PATH, JSON.stringify(config, null, 2));
     },
   };
 }
