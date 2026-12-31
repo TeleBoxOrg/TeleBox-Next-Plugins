@@ -5,7 +5,10 @@ import { thtml as html } from "@mtcute/html-parser";
 import { getGlobalClient } from "@utils/runtimeManager";
 import axios from "axios";
 import * as yaml from "js-yaml";
-import * as cheerio from "cheerio";
+let _cheerio: typeof import("cheerio") | undefined;
+function getCheerio(): typeof import("cheerio") {
+  return _cheerio ??= require("cheerio");
+}
 import dayjs from "dayjs";
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { logger } from "@utils/logger";
@@ -319,7 +322,7 @@ async function getWebsiteInfo(url: string): Promise<{ website: string | null; we
     }
 
     if (response.status === 200) {
-      const $ = cheerio.load(response.data);
+      const $ = getCheerio().load(response.data);
       let title = $('title').text().trim();
       title = title.replace('登录 — ', '').replace(' | 登录', '');
       
