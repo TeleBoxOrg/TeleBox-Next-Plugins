@@ -7,7 +7,6 @@ import util from "util";
 import fs from "fs";
 import path from "path";
 import axios from "axios";
-import { Converter } from "opencc-js";
 import * as https from "https";
 import * as http from "http";
 import Database from "better-sqlite3";
@@ -45,36 +44,16 @@ const DOWNLOAD_TEMP_PATH = path.join(process.cwd(), "temp", "youtube");
 const BIN_DIR = path.join(process.cwd(), "assets", "ytdlp");
 const YTDLP_PATH = path.join(BIN_DIR, "yt-dlp");
 
-const toSimplified = Converter({ from: "tw", to: "cn" });
+const OPENCC_TW_CN_KEY = Symbol.for("telebox.opencc.tw2cn.converter");
+export function toSimplified(text: string): string {
+  const g = globalThis as any;
+  if (!g[OPENCC_TW_CN_KEY]) {
+    g[OPENCC_TW_CN_KEY] = require("opencc-js").Converter({ from: "tw", to: "cn" });
+  }
+  return g[OPENCC_TW_CN_KEY](text);
+}
 
-const HELP_TEXT = toSimplified(
-`🎵 YouTube 音乐下载器
-
-✅ 功能:
-  • 智能识别: 输入歌名，AI 自动查找最匹配的元数据 (需配置API Key)。
-  • 手动指定: 使用 "歌名-歌手" 格式精确控制元数据。
-  • 自动下载: 获取最佳音质并嵌入封面和歌曲信息。
-  • 自我更新: 通过命令可更新下载核心，解决下载问题。
-
-📝 命令用法:
-
-  • 搜索下载 (AI或标准模式):
-    .yt <搜索关键词>
-    示例: ${mainPrefix}yt 稻香
-
-  • 指定下载 (手动指定元数据):
-    .yt <歌名>-<歌手>
-    示例: ${mainPrefix}yt 晴天-周杰伦
-
-  • AI 功能配置:
-    ${mainPrefix}yt apikey <你的API密钥>
-    .yt apikey
-    ${mainPrefix}yt apikey clear
-
-  • 核心更新 (更新下载核心):
-    .yt update
-`
-);
+const HELP_TEXT = "🎵 YouTube 音乐下载器\n\n✅ 功能:\n  • 智能识别: 输入歌名，AI 自动查找最匹配的元数据 (需配置API Key)。\n  • 手动指定: 使用 \"歌名-歌手\" 格式精确控制元数据。\n  • 自动下载: 获取最佳音质并嵌入封面和歌曲信息。\n  • 自我更新: 通过命令可更新下载核心，解决下载问题。\n\n📝 命令用法:\n\n  • 搜索下载 (AI或标准模式):\n    .yt <搜索关键词>\n    示例: .yt 稻香\n\n  • 指定下载 (手动指定元数据):\n    .yt <歌名>-<歌手>\n    示例: .yt 晴天-周杰伦\n\n  • AI 功能配置:\n    .yt apikey <你的API密钥>\n    .yt apikey\n    .yt apikey clear\n\n  • 核心更新 (更新下载核心):\n    .yt update\n";
 
 const GEMINI_CONFIG_KEYS = {
     API_KEY: "ytdlp_gemini_api_key",
@@ -190,14 +169,7 @@ class GeminiClient {
         const model = GeminiConfigManager.get(GEMINI_CONFIG_KEYS.MODEL);
         const url = `${this.baseUrl}/v1beta/models/${model}:generateContent`;
 
-        const systemPrompt = toSimplified(`你是一个专业的音乐信息助手。
-严格按照以下格式返回信息，不要包含任何其他内容：
-
-歌曲名: [歌曲名称]
-歌手: [演唱者姓名]
-专辑: [专辑名称]
-
-如果某些信息不确定，请使用"未知"。`);
+        const systemPrompt = "你是一个专业的音乐信息助手。\n严格按照以下格式返回信息，不要包含任何其他内容：\n\n歌曲名: [歌曲名称]\n歌手: [演唱者姓名]\n专辑: [专辑名称]\n\n如果某些信息不确定，请使用\"未知\"。";
 
         const userPrompt = toSimplified(`请精准识别这个查询的歌曲信息：'${query}'
 要求：
@@ -273,7 +245,7 @@ async function downloadYtDlp(msg: MessageContext, isUpdate: boolean = false): Pr
     if (isUpdate && fs.existsSync(YTDLP_PATH)) {
         fs.unlinkSync(YTDLP_PATH);
     }
-    await msg.edit({ text: toSimplified("正在下载最新版 yt-dlp...") });
+    await msg.edit({ text: "正在下载最新版 yt-dlp..." });
     try {
         const response = await axios.get("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp", { responseType: "stream" });
         await new Promise<void>((resolve, reject) => {
@@ -289,16 +261,16 @@ async function downloadYtDlp(msg: MessageContext, isUpdate: boolean = false): Pr
 
 async function ensureYtDlpExists(msg: MessageContext): Promise<void> {
     if (fs.existsSync(YTDLP_PATH)) return;
-    await msg.edit({ text: toSimplified("首次运行，正在为您自动安装 yt-dlp...") });
+    await msg.edit({ text: "首次运行，正在为您自动安装 yt-dlp..." });
     if (!fs.existsSync(BIN_DIR)) fs.mkdirSync(BIN_DIR, { recursive: true });
     await downloadYtDlp(msg);
-    await msg.edit({ text: toSimplified("yt-dlp 安装成功！") });
+    await msg.edit({ text: "yt-dlp 安装成功！" });
 }
 
 async function handleUpdateCommand(msg: MessageContext): Promise<void> {
     const backupPath = `${YTDLP_PATH}.backup`;
     try {
-        await msg.edit({ text: toSimplified("正在检查并更新 yt-dlp...") });
+        await msg.edit({ text: "正在检查并更新 yt-dlp..." });
         if (!fs.existsSync(BIN_DIR)) fs.mkdirSync(BIN_DIR, { recursive: true });
         
         // 备份旧版本
@@ -314,7 +286,7 @@ async function handleUpdateCommand(msg: MessageContext): Promise<void> {
             const version = stdout.trim();
             await msg.edit({ text: toSimplified(`✅ yt-dlp 已更新至最新版本！\n\n当前版本: ${version}`) });
         } catch (_e: unknown) {
-            await msg.edit({ text: toSimplified("✅ yt-dlp 已更新至最新版本！") });
+            await msg.edit({ text: "✅ yt-dlp 已更新至最新版本！" });
         }
         
         // 删除备份
@@ -369,12 +341,12 @@ async function downloadAndUploadSong(msg: MessageContext, songQuery: string, pre
         songTitle = preferredTitle;
         artistName = preferredArtist;
         finalSearchQuery = `${artistName} ${songTitle}`;
-        await msg.edit({ text: toSimplified("检测到手动指定元数据，开始搜索...") });
+        await msg.edit({ text: "检测到手动指定元数据，开始搜索..." });
     } else {
         const apiKey = GeminiConfigManager.get(GEMINI_CONFIG_KEYS.API_KEY);
         if (apiKey) {
             try {
-                await msg.edit({ text: toSimplified("🤖 AI 正在识别歌曲信息...") });
+                await msg.edit({ text: "🤖 AI 正在识别歌曲信息..." });
                 const aiResponse = await new GeminiClient(apiKey).searchMusic(songQuery);
                 const songInfo = extractSongInfo(aiResponse, songQuery);
                 if (songInfo.title && songInfo.artist) {
@@ -384,21 +356,21 @@ async function downloadAndUploadSong(msg: MessageContext, songQuery: string, pre
                     finalSearchQuery = `${artistName} ${songTitle}`;
                     await msg.edit({ text: toSimplified(`🤖 AI 识别结果\n🎵 歌曲: ${songTitle}\n🎤 歌手: ${artistName}\n\n🔍 正在搜索...`) });
                     const videoInfo = await getVideoInfo(finalSearchQuery);
-                    if (!videoInfo) throw new Error(toSimplified("AI识别成功，但未找到可下载的视频源。"));
+                    if (!videoInfo) throw new Error("AI识别成功，但未找到可下载的视频源。");
                     videoDuration = videoInfo.duration;
                 } else { throw new Error("AI 返回信息不足，使用标准解析"); }
             } catch (error: unknown) {
                 logger.warn("[yt-dlp] AI 处理失败:", getErrorMessage(error));
-                await msg.edit({ text: toSimplified("AI 识别失败，转为标准搜索...") });
+                await msg.edit({ text: "AI 识别失败，转为标准搜索..." });
               const videoInfo = await getVideoInfo(songQuery);
-              if (!videoInfo) throw new Error(toSimplified("未找到相关歌曲。"));
+              if (!videoInfo) throw new Error("未找到相关歌曲。");
                 ({ songTitle, artistName } = parseVideoTitle(videoInfo.title, videoInfo.uploader));
               videoDuration = videoInfo.duration;
             }
         } else {
-            await msg.edit({ text: toSimplified("正在搜索歌曲信息...") });
+            await msg.edit({ text: "正在搜索歌曲信息..." });
             const videoInfo = await getVideoInfo(songQuery);
-            if (!videoInfo) throw new Error(toSimplified("未找到相关歌曲。"));
+            if (!videoInfo) throw new Error("未找到相关歌曲。");
             ({ songTitle, artistName } = parseVideoTitle(videoInfo.title, videoInfo.uploader));
             videoDuration = videoInfo.duration;
         }
@@ -448,9 +420,9 @@ async function downloadAndUploadSong(msg: MessageContext, songQuery: string, pre
     }
 
     const downloadedFilePath = path.join(DOWNLOAD_TEMP_PATH, `${cleanFileName}.mp3`);
-    if (!fs.existsSync(downloadedFilePath)) throw new Error(toSimplified("未找到下载的音频文件。"));
+    if (!fs.existsSync(downloadedFilePath)) throw new Error("未找到下载的音频文件。");
 
-    await msg.edit({ text: toSimplified("准备上传...") });
+    await msg.edit({ text: "准备上传..." });
     const thumbPath = [".jpg", ".webp", ".png"].map(ext => path.join(DOWNLOAD_TEMP_PATH, `${cleanFileName}${ext}`)).find(p => fs.existsSync(p));
 
 const client = await getGlobalClient();
@@ -493,17 +465,17 @@ async function handleApiKeyCommand(msg: MessageContext, apiKey: string): Promise
     }
     if (apiKey.toLowerCase() === "clear") {
         GeminiConfigManager.set(GEMINI_CONFIG_KEYS.API_KEY, "");
-        await msg.edit({ text: toSimplified(`✅ API Key 已清除。`) });
+        await msg.edit({ text: "✅ API Key 已清除。" });
         return;
     }
     try {
-        await msg.edit({ text: toSimplified("🔄 正在验证 API Key...") });
+        await msg.edit({ text: "🔄 正在验证 API Key..." });
         const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
         const res = await HttpClient.makeRequest(url, { method: 'GET' });
         const resData = res.data as Record<string, unknown> | undefined;
         if (res?.status === 200 && Array.isArray(resData?.models)) {
             GeminiConfigManager.set(GEMINI_CONFIG_KEYS.API_KEY, apiKey);
-            await msg.edit({ text: toSimplified(`✅ API Key 配置成功！`) });
+            await msg.edit({ text: "✅ API Key 配置成功！" });
         } else {
             const errorObj = resData?.error as Record<string, unknown> | undefined;
             throw new Error((errorObj?.message as string) || `验证失败: ${res?.status}`);

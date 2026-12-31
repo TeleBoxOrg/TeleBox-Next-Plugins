@@ -9,7 +9,6 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import axios from "axios";
 import Database from "better-sqlite3";
-import { Converter } from "opencc-js";
 import { safeGetReplyMessage } from "@utils/safeGetMessages";
 import { logger } from "@utils/logger";
 import { getErrorMessage } from "@utils/errorHelpers";
@@ -18,7 +17,14 @@ import { htmlEscape } from "@utils/htmlEscape";
 const execFileAsync = promisify(execFile);
 const prefixes = getPrefixes();
 const mainPrefix = prefixes[0] || ".";
-const toSimplified = Converter({ from: "tw", to: "cn" });
+const OPENCC_TW_CN_KEY = Symbol.for("telebox.opencc.tw2cn.converter");
+export function toSimplified(text: string): string {
+  const g = globalThis as any;
+  if (!g[OPENCC_TW_CN_KEY]) {
+    g[OPENCC_TW_CN_KEY] = require("opencc-js").Converter({ from: "tw", to: "cn" });
+  }
+  return g[OPENCC_TW_CN_KEY](text);
+}
 
 // --- Gemini AI Configuration & Client ---
 const dbDir = path.join(process.cwd(), "assets", "convert");
@@ -92,13 +98,7 @@ class GeminiClient {
         const model = "gemini-1.5-flash-latest";
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
         
-        const systemPrompt = toSimplified(`You are a music information expert. Return information in the following format ONLY, without any other text:
-
-歌曲名: [Song Title]
-歌手: [Artist Name]
-专辑: [Album Name]
-
-If info is unknown, use "未知".`);
+        const systemPrompt = "You are a music information expert. Return information in the following format ONLY, without any other text:\n\n歌曲名: [Song Title]\n歌手: [Artist Name]\n专辑: [Album Name]\n\nIf info is unknown, use \"未知\".";
         
         const userPrompt = toSimplified(`Find precise info for this song: '${query}'. Correct typos and find the most famous version. If not found, use user's query '${query}' as the song title.`);
 
@@ -260,33 +260,7 @@ class VideoConverter {
 // --- Plugin Definition ---
 const converter = new VideoConverter();
 
-const help_text = toSimplified(`🎬 <b>视频转音频 AI 助手</b>
-
-<b>✅ 功能:</b>
- • <b>AI 智能识别:</b> 使用 <code>u</code> 参数，AI 将自动查找最匹配的歌曲元数据和封面。
- • <b>自定义文件名:</b> 不使用 <code>u</code> 参数时，可直接指定输出的 MP3 文件名。
- • <b>高质量转换:</b> 将视频的音轨转换为高质量的 MP3 文件。
- • <b>元数据嵌入:</b> AI 模式下，会自动将歌曲名、歌手、专辑和封面嵌入文件。
-
-<b>📝 命令用法:</b>
-
- • <b>AI 智能转换 (推荐):</b>
-   <code>${mainPrefix}convert u &lt;歌曲名&gt;</code>
-   示例: <code>${mainPrefix}convert u 稻香</code>
-
- • <b>标准转换 (自定义文件名):</b>
-   <code>${mainPrefix}convert [文件名]</code>
-   示例: <code>${mainPrefix}convert 周杰伦-稻香-演唱会版</code>
-   <i>注意: 如果不提供文件名，将使用视频原名。</i>
-
- • <b>AI 功能配置:</b>
-   <code>${mainPrefix}convert apikey &lt;你的 Gemini API Key&gt;</code>
-   <code>${mainPrefix}convert apikey</code> (查看当前 Key)
-   <code>${mainPrefix}convert apikey clear</code> (清除 Key)
-
- • <b>其他命令:</b>
-   <code>${mainPrefix}convert clear</code> (清理临时文件)
-   `);
+const help_text = "🎬 <b>视频转音频 AI 助手</b>\n\n<b>✅ 功能:</b>\n • <b>AI 智能识别:</b> 使用 <code>u</code> 参数，AI 将自动查找最匹配的歌曲元数据和封面。\n • <b>自定义文件名:</b> 不使用 <code>u</code> 参数时，可直接指定输出的 MP3 文件名。\n • <b>高质量转换:</b> 将视频的音轨转换为高质量的 MP3 文件。\n • <b>元数据嵌入:</b> AI 模式下，会自动将歌曲名、歌手、专辑和封面嵌入文件。\n\n<b>📝 命令用法:</b>\n\n • <b>AI 智能转换 (推荐):</b>\n   <code>.convert u &lt;歌曲名&gt;</code>\n   示例: <code>.convert u 稻香</code>\n\n • <b>标准转换 (自定义文件名):</b>\n   <code>.convert [文件名]</code>\n   示例: <code>.convert 周杰伦-稻香-演唱会版</code>\n   <i>注意: 如果不提供文件名，将使用视频原名。</i>\n\n • <b>AI 功能配置:</b>\n   <code>.convert apikey &lt;你的 Gemini API Key&gt;</code>\n   <code>.convert apikey</code> (查看当前 Key)\n   <code>.convert apikey clear</code> (清除 Key)\n\n • <b>其他命令:</b>\n   <code>.convert clear</code> (清理临时文件)\n   ";
 
 class ConvertPlugin extends Plugin {
   cleanup(): void {
