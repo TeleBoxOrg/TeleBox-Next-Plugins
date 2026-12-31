@@ -32,7 +32,14 @@ interface KeywordTaskData {
   source_delay_delete: number;
 }
 
-class KeywordTask {
+export class KeywordTask {
+  private _rxCacheBuilt = false;
+  private _rxCacheKey = "";
+  private _rxCacheCase = false;
+  private _rxCache: RegExp | null = null;
+  private _lowerKeyMemoKey: string | null = null;
+  private _lowerKeyMemoValue = "";
+
   task_id?: number;
   cid: number;
   key: string;
@@ -109,17 +116,26 @@ class KeywordTask {
     let key = this.key;
 
     if (this.regexp) {
-      try {
-        const regex = new RegExp(key, this.case ? "g" : "gi");
-        return regex.test(messageText);
-      } catch (_e: unknown) {
-        return false;
+      if (!this._rxCacheBuilt || this._rxCacheKey !== this.key || this._rxCacheCase !== this.case) {
+        this._rxCacheBuilt = true;
+        this._rxCacheKey = this.key;
+        this._rxCacheCase = this.case;
+        try {
+          this._rxCache = new RegExp(this.key, this.case ? "" : "i");
+        } catch (_e: unknown) {
+          this._rxCache = null;
+        }
       }
+      return this._rxCache ? this._rxCache.test(messageText) : false;
     }
 
     if (!this.case) {
       messageText = messageText.toLowerCase();
-      key = key.toLowerCase();
+      if (this._lowerKeyMemoKey !== key) {
+        this._lowerKeyMemoKey = key;
+        this._lowerKeyMemoValue = key.toLowerCase();
+      }
+      key = this._lowerKeyMemoValue;
     }
 
     if (this.include && messageText.includes(key)) {
