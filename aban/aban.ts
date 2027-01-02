@@ -1676,6 +1676,74 @@ class BanManager {
     }
   }
 
+  /**
+   * 执行封禁/解封前的 bot 端权限预检。
+   * 频道/超群：channels.getParticipant(me)；基础群：messages.getFullChat 参与者表。
+   * bot 不在群 / 无封禁权 / 无法解析 chat id -> { ok: false, reason }
+   */
+  private static async botCanBan(
+    client: TelegramClient,
+    me: { id?: number | string },
+    group: ManagedGroup
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const meId = Number(me.id);
+    if (!Number.isFinite(meId)) {
+      return { ok: false, reason: 'BOT_ME_UNKNOWN' };
+    }
+
+    if (group.kind === 'chat') {
+      try {
+        const full = await client.call({
+          _: 'messages.getFullChat',
+          chatId: Number(bigInt(group.id)),
+        }) as _RawChatFull;
+        const participants = full?.fullChat?.participants;
+        if (!participants || participants?._ === 'chatParticipantsForbidden') {
+          return { ok: false, reason: 'CHAT_ADMIN_REQUIRED' };
+        }
+        const meParticipant = (participants.participants || []).find(
+          (p) => Number(p?.userId) === meId,
+        );
+        if (!meParticipant) {
+          return { ok: false, reason: 'USER_NOT_PARTICIPANT' };
+        }
+        if (meParticipant?._ === 'chatParticipantCreator' || meParticipant?._ === 'chatParticipantAdmin') {
+          return { ok: true };
+        }
+        return { ok: false, reason: 'CHAT_ADMIN_REQUIRED' };
+      } catch (error: unknown) {
+        return { ok: false, reason: this.getErrorReason(error) };
+      }
+    }
+
+    // channel / supergroup
+    let channel: unknown;
+    try {
+      channel = await resolveChannelInput(client, group);
+    } catch (error: unknown) {
+      return { ok: false, reason: this.getErrorReason(error) };
+    }
+    try {
+      const res = await client.call({
+        _: 'channels.getParticipant',
+        channel: channel as unknown as MtcuteInputChannel,
+        participant: await client.resolvePeer(me.id),
+      }) as { participant?: { _?: string; adminRights?: { banUsers?: boolean; deleteMessages?: boolean } } };
+      const p = res.participant;
+      if (p?._ === 'channelParticipantCreator') {
+        return { ok: true };
+      }
+      if (p?._ === 'channelParticipantAdmin') {
+        return !!(p.adminRights?.banUsers || p.adminRights?.deleteMessages)
+          ? { ok: true }
+          : { ok: false, reason: 'CHAT_ADMIN_REQUIRED' };
+      }
+      return { ok: false, reason: 'USER_NOT_PARTICIPANT' };
+    } catch (error: unknown) {
+      return { ok: false, reason: this.getErrorReason(error) };
+    }
+  }
+
   static async batchBanUser(
     client: TelegramClient,
     groups: ManagedGroup[],
@@ -1709,14 +1777,25 @@ class BanManager {
       embedLinks: true,
     };
 
+    const me = await safeGetMe(client);
     const limit = (await ensurePLimit())(4);
 
     const runOne = async (
       group: ManagedGroup
     ): Promise<
-      | { success: true; group: ManagedGroup }
-      | { success: false; group: ManagedGroup; reason: string }
+      | { status: 'ok'; group: ManagedGroup }
+      | { status: 'fail'; group: ManagedGroup; reason: string }
+      | { status: 'skip'; group: ManagedGroup; reason: string }
     > => {
+      // 执行前预检：bot 是否在群且有封禁权；不可执行的群组 silent-skip
+      const permit = me
+        ? await this.botCanBan(client, me, group)
+        : { ok: false, reason: 'BOT_ME_UNKNOWN' };
+      if (!permit.ok) {
+        logger.info(`[sb] 跳过群组 ${group.title}(${group.id}): bot 无法操作 (${permit.reason ?? 'UNKNOWN'})`);
+        return { status: 'skip', group, reason: permit.reason ?? 'UNKNOWN' };
+      }
+
       const buildRequest = async (): Promise<unknown> => {
         if (group.kind === 'chat') {
           return client.call({
@@ -1736,12 +1815,12 @@ class BanManager {
 
       // 单组重试：FLOOD_WAIT 等待 ≤ 8s 时重试一次，其余错误直接返回
       const attempt = async (retriesLeft: number): Promise<
-        | { success: true; group: ManagedGroup }
-        | { success: false; group: ManagedGroup; reason: string }
+        | { status: 'ok'; group: ManagedGroup }
+        | { status: 'fail'; group: ManagedGroup; reason: string }
       > => {
         try {
           await buildRequest();
-          return { success: true as const, group };
+          return { status: 'ok' as const, group };
         } catch (error: unknown) {
           const floodSecs = getFloodWaitSeconds(error);
           if (floodSecs !== null && floodSecs <= 8 && retriesLeft > 0) {
@@ -1749,7 +1828,7 @@ class BanManager {
             return attempt(retriesLeft - 1);
           }
           return {
-            success: false as const,
+            status: 'fail' as const,
             group,
             reason: this.getErrorReason(error),
           };
@@ -1764,14 +1843,15 @@ class BanManager {
     );
 
     const results: Array<
-      | { success: true; group: ManagedGroup }
-      | { success: false; group: ManagedGroup; reason: string }
+      | { status: 'ok'; group: ManagedGroup }
+      | { status: 'fail'; group: ManagedGroup; reason: string }
+      | { status: 'skip'; group: ManagedGroup; reason: string }
     > = settled.map((result, index) => {
       if (result.status === 'fulfilled') {
         return result.value;
       }
       return {
-        success: false as const,
+        status: 'fail' as const,
         group: groups[index],
         reason: this.getErrorReason(result.reason),
       };
@@ -1783,14 +1863,18 @@ class BanManager {
     const failureDetails: BatchGroupFailure[] = [];
     
     results.forEach((result) => {
-      if (result.success) {
+      if (result.status === 'skip') {
+        // 预检不可执行：不计入 success/failed，不出现在失败明细（控制台已日志）
+        return;
+      }
+      if (result.status === 'ok') {
         success++;
       } else {
         failed++;
         failedGroups.push(result.group.title);
         failureDetails.push({
           group: result.group,
-          reason: (result as { reason: string }).reason,
+          reason: result.reason,
         });
       }
     });
@@ -1829,14 +1913,28 @@ class BanManager {
       untilDate: 0,
     };
 
+    const me = await safeGetMe(client);
     const limit = (await ensurePLimit())(4);
 
     const runOne = async (
       group: ManagedGroup
-    ): Promise<{ success: boolean; group: ManagedGroup }> => {
+    ): Promise<
+      | { status: 'ok'; group: ManagedGroup }
+      | { status: 'fail'; group: ManagedGroup; reason: string }
+      | { status: 'skip'; group: ManagedGroup; reason: string }
+    > => {
+      // 执行前预检：bot 是否在群且有封禁权；不可执行的群组 silent-skip
+      const permit = me
+        ? await this.botCanBan(client, me, group)
+        : { ok: false, reason: 'BOT_ME_UNKNOWN' };
+      if (!permit.ok) {
+        logger.info(`[unsb] 跳过群组 ${group.title}(${group.id}): bot 无法操作 (${permit.reason ?? 'UNKNOWN'})`);
+        return { status: 'skip', group, reason: permit.reason ?? 'UNKNOWN' };
+      }
       if (group.kind === 'chat') {
-        // 基础群不支持解封操作
-        return { success: false, group };
+        // 基础群不支持跨群解封语义：可预判不可执行，silent-skip
+        logger.info(`[unsb] 跳过群组 ${group.title}(${group.id}): 基础群不支持跨群解封`);
+        return { status: 'skip', group, reason: 'BASIC_GROUP_UNSUPPORTED' };
       }
 
       const buildRequest = async (): Promise<unknown> => {
@@ -1851,17 +1949,21 @@ class BanManager {
 
       const attempt = async (
         retriesLeft: number
-      ): Promise<{ success: boolean; group: ManagedGroup }> => {
+      ): Promise<{ status: 'ok'; group: ManagedGroup } | { status: 'fail'; group: ManagedGroup; reason: string }> => {
         try {
           await buildRequest();
-          return { success: true, group };
+          return { status: 'ok', group };
         } catch (error: unknown) {
           const floodSecs = getFloodWaitSeconds(error);
           if (floodSecs !== null && floodSecs <= 8 && retriesLeft > 0) {
             await sleep((floodSecs + 1) * 1000);
             return attempt(retriesLeft - 1);
           }
-          return { success: false, group };
+          return {
+            status: 'fail',
+            group,
+            reason: this.getErrorReason(error),
+          };
         }
       };
 
@@ -1872,12 +1974,20 @@ class BanManager {
       groups.map((group) => limit(() => runOne(group)))
     );
 
-    const results: Array<{ success: boolean; group: ManagedGroup }> = settled.map(
+    const results: Array<
+      | { status: 'ok'; group: ManagedGroup }
+      | { status: 'fail'; group: ManagedGroup; reason: string }
+      | { status: 'skip'; group: ManagedGroup; reason: string }
+    > = settled.map(
       (result, index) => {
         if (result.status === 'fulfilled') {
           return result.value;
         }
-        return { success: false, group: groups[index] };
+        return {
+          status: 'fail',
+          group: groups[index],
+          reason: this.getErrorReason(result.reason),
+        };
       }
     );
     
@@ -1886,7 +1996,10 @@ class BanManager {
     const failedGroups: string[] = [];
     
     results.forEach((result) => {
-      if (result.success) {
+      if (result.status === 'skip') {
+        return;
+      }
+      if (result.status === 'ok') {
         success++;
       } else {
         failed++;
@@ -2053,7 +2166,6 @@ class CommandHandlers {
       }
 
       const groups = await GroupManager.getManagedGroups(client);
-      const hasBasicGroups = groups.some((group) => group.kind === 'chat');
       
       if (groups.length === 0) {
         await MessageManager.smartEdit(message, "❌ 无管理群组");
@@ -2154,13 +2266,10 @@ class CommandHandlers {
           : failed > 0
             ? `\n⚠️ 失败 ${failed} 个频道/群组（${summarizeReasons(failureDetails)}）`
             : '';
-        const capabilityNote = hasBasicGroups
-          ? `\nℹ️ 基础群仅支持移出现有成员，不支持对未入群目标提前封禁`
-          : '';
 
         // 更新最终结果
         const finalActionText = (message as { isGroup?: boolean; isChannel?: boolean }).isGroup && !(message as { isChannel?: boolean }).isChannel ? '移出' : '封禁';
-        const result = `✅ 在${success}个频道/群组中${finalActionText}该用户 ${htmlEscape(display)}${failureSummary}${capabilityNote}\n🗑️当前群组消息: ${deleteSuccess ? '✓已清理' : '✗'} | ⏱️${elapsed.toFixed(1)}s`;
+        const result = `✅ 在${success}个频道/群组中${finalActionText}该用户 ${htmlEscape(display)}${failureSummary}\n🗑️当前群组消息: ${deleteSuccess ? '✓已清理' : '✗'} | ⏱️${elapsed.toFixed(1)}s`;
         
         // 更新为最终结果
         const lc1 = getCurrentGenerationContext();
@@ -2207,7 +2316,6 @@ class CommandHandlers {
       }
 
       const groups = await GroupManager.getManagedGroups(client);
-      const hasBasicGroups = groups.some((group) => group.kind === 'chat');
       
       if (groups.length === 0) {
         await MessageManager.smartEdit(message, "❌ 无管理群组");
@@ -2276,10 +2384,7 @@ class CommandHandlers {
           : failed > 0
             ? ` | ⚠️ ${failed} 个频道/群组解封失败`
             : '';
-        const capabilityNote = hasBasicGroups
-          ? ` | ℹ️ 基础群不支持跨群解封语义，仅会跳过`
-          : '';
-        const result = `✅ 在${success}个频道/群组中解封该用户 ${htmlEscape(display)}${failureSummary}${capabilityNote} | ⏱️${elapsed.toFixed(1)}s`;
+        const result = `✅ 在${success}个频道/群组中解封该用户 ${htmlEscape(display)}${failureSummary} | ⏱️${elapsed.toFixed(1)}s`;
         
         const lc2 = getCurrentGenerationContext();
         if (lc2) {
